@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>单次掩星 · 多站复核台</title>
+<style>
+  :root {
+    --bg: #0f1420; --panel: #182033; --panel2: #1f2a42; --line: #2c3a58;
+    --text: #e6ebf5; --muted: #93a0b8; --accent: #5b8cff; --ok: #33c27f;
+    --warn: #f0a93c; --bad: #ef5f6b; --chip: #243150;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.6 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+         background:var(--bg); color:var(--text); }
+  header { padding:16px 24px; border-bottom:1px solid var(--line);
+           display:flex; align-items:baseline; gap:16px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header .hint { color:var(--muted); font-size:12px; }
+  .layout { display:grid; grid-template-columns: 300px 1fr; gap:16px; padding:16px 24px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .panel h2 { font-size:14px; margin:0 0 10px; color:var(--muted); font-weight:600;
+              text-transform:uppercase; letter-spacing:.06em; }
+  .station-item { padding:10px; border:1px solid var(--line); border-radius:8px;
+                  margin-bottom:8px; cursor:pointer; background:var(--panel2); }
+  .station-item:hover { border-color:var(--accent); }
+  .station-item.active { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+  .station-item .code { font-weight:700; }
+  .station-item .name { color:var(--muted); font-size:12px; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px;
+           background:var(--chip); color:var(--muted); }
+  .badge.positive { background:rgba(51,194,127,.18); color:var(--ok); }
+  .badge.negative { background:rgba(91,140,255,.18); color:var(--accent); }
+  .badge.pending  { background:rgba(240,169,60,.18); color:var(--warn); }
+  .badge.draft    { background:rgba(239,95,107,.18); color:var(--bad); }
+  .badge.superseded { text-decoration:line-through; }
+  .summary { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  input[type=text], input[type=datetime-local] {
+    width:100%; background:var(--panel2); border:1px solid var(--line); color:var(--text);
+    border-radius:6px; padding:7px 9px; font-size:13px; font-family:ui-monospace,monospace; }
+  input:focus { outline:none; border-color:var(--accent); }
+  label { display:block; font-size:12px; color:var(--muted); margin:8px 0 3px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:6px;
+           padding:8px 14px; font-size:13px; cursor:pointer; }
+  button.secondary { background:var(--chip); color:var(--text); }
+  button.danger { background:var(--bad); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .segment { border:1px solid var(--line); border-radius:8px; padding:12px; margin:10px 0;
+             background:var(--panel2); }
+  .segment h3 { margin:0 0 8px; font-size:13px; display:flex; justify-content:space-between; }
+  .sub { border-left:3px solid var(--line); padding:6px 10px; margin:8px 0;
+         background:rgba(255,255,255,.02); border-radius:0 6px 6px 0; }
+  .sub .del { float:right; font-size:11px; padding:2px 8px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 90px; gap:8px; }
+  .mark-rows .grid3 { grid-template-columns:130px 1fr 90px; }
+  .report { border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:8px 0;
+            background:var(--panel2); }
+  .report .meta { color:var(--muted); font-size:12px; }
+  .reason { color:var(--warn); font-size:12px; margin:2px 0; }
+  .gap { color:var(--bad); font-size:12px; margin:2px 0; font-family:ui-monospace,monospace; }
+  .times { font-family:ui-monospace,monospace; font-size:13px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .toast { position:fixed; right:20px; bottom:20px; max-width:420px; padding:10px 14px;
+           border-radius:8px; background:var(--panel2); border:1px solid var(--line);
+           display:none; z-index:99; }
+  .toast.err { border-color:var(--bad); }
+  .toast.ok { border-color:var(--ok); }
+  details { margin:8px 0; }
+  summary { cursor:pointer; color:var(--muted); font-size:12px; }
+  code { background:var(--chip); padding:1px 5px; border-radius:4px; font-size:12px; }
+  .radio-row label { display:inline-block; margin-right:14px; color:var(--text); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>单次掩星 · 多站复核台</h1>
+  <span class="hint">UTC 时间格式 <code>2026-12-08T12:00:00Z</code>；相机挂钟可写 <code>12:03:10</code>（日期取本段首个对时点）或完整无时区时间。相机时刻仅在同段相邻对时点之间线性换算，不外推。</span>
+</header>
+
+<div class="layout">
+  <div>
+    <div class="panel">
+      <h2>汇总 · 各站状态</h2>
+      <div id="summary" class="summary"></div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h2>观测站</h2>
+      <div id="stationList"></div>
+      <details>
+        <summary>新增站点</summary>
+        <label>代号 code</label><input type="text" id="newCode" placeholder="S4">
+        <label>站名</label><input type="text" id="newName" placeholder="西郊站">
+        <label>预测窗起 UTC</label><input type="text" id="newWinStart" placeholder="2026-12-08T11:55:00Z">
+        <label>预测窗止 UTC</label><input type="text" id="newWinEnd" placeholder="2026-12-08T12:10:00Z">
+        <div style="margin-top:10px" class="row">
+          <button onclick="createStation()">创建</button>
+          <button class="secondary" onclick="seedDemo()">载入演示三站</button>
+        </div>
+      </details>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h2>全量报告（含作废原报）</h2>
+      <div id="allReports" class="muted">加载中…</div>
+    </div>
+  </div>
+
+  <div class="panel" id="detailPanel">
+    <h2>站点复核</h2>
+    <div id="emptyHint" class="muted">请选择左侧站点，或载入演示数据。</div>
+    <div id="detail" style="display:none">
+      <div class="row" style="justify-content:space-between">
+        <div><strong id="dCode"></strong> <span id="dName" class="muted"></span></div>
+        <span id="dActiveBadge"></span>
+      </div>
+
+      <div class="grid2" style="margin-top:8px">
+        <div><label>预测窗起 UTC</label><input type="text" id="winStart"></div>
+        <div><label>预测窗止 UTC</label><input type="text" id="winEnd"></div>
+      </div>
+
+      <div id="segments"></div>
+      <button class="secondary" onclick="addSegment()">＋ 添加连续录制段</button>
+
+      <div class="sub" style="border-left-color:var(--warn); margin-top:14px">
+        <label style="display:inline"><input type="checkbox" id="noDisappear">
+          确认未见星光消失（阴性声明，需有效录像覆盖全窗）</label>
+      </div>
+
+      <div class="radio-row" style="margin-top:12px">
+        <strong>报送方式：</strong>
+        <label><input type="radio" name="mode" value="auto" checked> 直接重判换发（auto）</label>
+        <label><input type="radio" name="mode" value="manual"> 转人工复核后换发（manual，先存草稿）</label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button onclick="submitStation()">提交并判定</button>
+        <button class="secondary" onclick="loadStation(currentStationId)">重置表单</button>
+      </div>
+
+      <h2 style="margin-top:22px">本站报告留痕</h2>
+      <div id="stationReports"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = '';
+let stations = [];
+let currentStationId = null;
+let segmentCounter = 0;
+
+function toast(msg, ok=true) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast ' + (ok ? 'ok' : 'err');
+  el.style.display = 'block';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.style.display = 'none', 4200);
+}
+async function api(path, opts={}) {
+  const res = await fetch(API + path, {
+    headers: {'Content-Type': 'application/json'}, ...opts
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const statusLabel = {positive:'阳性', negative:'阴性', pending:'待核'};
+const stateLabel = {active:'生效', draft:'待人工复核', superseded:'已作废'};
+function badge(status, state) {
+  const cls = state === 'draft' ? 'draft' : status;
+  const extra = state === 'superseded' ? ' superseded' : '';
+  return `<span class="badge ${cls}${extra}">${statusLabel[status]||status} · ${stateLabel[state]||state}</span>`;
+}
+
+async function loadStations() {
+  const data = await api('/api/stations');
+  stations = data.stations;
+  const list = document.getElementById('stationList');
+  list.innerHTML = stations.map(s => `
+    <div class="station-item ${s.id===currentStationId?'active':''}" onclick="loadStation(${s.id})">
+      <div class="row" style="justify-content:space-between">
+        <span class="code">${esc(s.code)}</span>
+        ${s.active_report ? badge(s.active_report.status, s.active_report.report_state)
+                          : '<span class="badge">未报</span>'}
+      </div>
+      <div class="name">${esc(s.name)}</div>
+    </div>`).join('') || '<div class="muted">暂无站点</div>';
+
+  const counts = {positive:0, negative:0, pending:0, none:0};
+  stations.forEach(s => {
+    const r = s.active_report;
+    if (!r) counts.none++;
+    else if (r.report_state === 'draft') counts.pending++;
+    else counts[r.status] = (counts[r.status]||0) + 1;
+  });
+  document.getElementById('summary').innerHTML = `
+    <span class="badge positive">阳性 ${counts.positive}</span>
+    <span class="badge negative">阴性 ${counts.negative}</span>
+    <span class="badge pending">待核/草稿 ${counts.pending}</span>
+    <span class="badge">未报 ${counts.none}</span>`;
+  loadAllReports();
+}
+
+async function loadAllReports() {
+  const data = await api('/api/reports');
+  document.getElementById('allReports').innerHTML = data.reports.length
+    ? data.reports.slice(0, 12).map(r => `
+      <div class="report">
+        <div class="row" style="justify-content:space-between">
+          <strong>#${r.id} ${esc(r.station_code)}</strong>${badge(r.status, r.report_state)}
+        </div>
+        <div class="meta">提交 #${r.submission_id} · ${esc(r.created_at)}</div>
+        ${r.supersede_reason ? `<div class="reason">作废原因：${esc(r.supersede_reason)}</div>` : ''}
+      </div>`).join('')
+    : '<div class="muted">暂无报告</div>';
+}
+
+async function createStation() {
+  try {
+    const body = {
+      code: document.getElementById('newCode').value.trim(),
+      name: document.getElementById('newName').value.trim(),
+      predicted_start_utc: document.getElementById('newWinStart').value.trim() || null,
+      predicted_end_utc: document.getElementById('newWinEnd').value.trim() || null,
+    };
+    const d = await api('/api/stations', {method:'POST', body: JSON.stringify(body)});
+    toast('已创建站点 #' + d.station_id);
+    await loadStations();
+    loadStation(d.station_id);
+  } catch (e) { toast(e.message, false); }
+}
+
+async function loadStation(id) {
+  currentStationId = id;
+  const data = await api('/api/stations/' + id);
+  const s = data.station;
+  document.getElementById('emptyHint').style.display = 'none';
+  document.getElementById('detail').style.display = 'block';
+  document.getElementById('dCode').textContent = s.code;
+  document.getElementById('dName').textContent = s.name;
+  document.getElementById('dActiveBadge').innerHTML =
+    s.active_report ? badge(s.active_report.status, s.active_report.report_state) : '';
+  document.getElementById('winStart').value = s.predicted_start_utc || '';
+  document.getElementById('winEnd').value = s.predicted_end_utc || '';
+  document.getElementById('noDisappear').checked = false;
+
+  const payload = data.latest_submission ? data.latest_submission.payload : null;
+  document.getElementById('segments').innerHTML = '';
+  segmentCounter = 0;
+  const segs = (payload && payload.segments) || [];
+  if (segs.length) {
+    document.getElementById('noDisappear').checked = !!payload.no_disappearance;
+    segs.forEach(seg => addSegment(seg));
+  } else {
+    addSegment();
+  }
+  renderStationReports(data.reports);
+  loadStations();
+}
+
+function addSegment(prefill) {
+  const idx = segmentCounter++;
+  const wrap = document.createElement('div');
+  wrap.className = 'segment';
+  wrap.dataset.seg = idx;
+  wrap.innerHTML = `
+    <h3><span>连续录制段 #<span class="segno"></span></span>
+      <button class="secondary danger del" onclick="this.closest('.segment').remove()">删除段</button></h3>
+    <label>段名（可选）</label>
+    <input type="text" class="seg-name" placeholder="如：主机全程段">
+    <div class="sub">
+      <strong>对时点（相机 ↔ UTC，至少 2 个才能内插）</strong>
+      <div class="cal-rows"></div>
+      <button class="secondary" style="margin-top:6px" onclick="addCal(this)">＋ 对时点</button>
+    </div>
+    <div class="sub">
+      <strong>有效录像区间（相机挂钟）</strong>
+      <div class="iv-rows"></div>
+      <button class="secondary" style="margin-top:6px" onclick="addIv(this)">＋ 有效区间</button>
+    </div>
+    <div class="sub mark-rows">
+      <strong>星光事件标记（相机挂钟）</strong>
+      <div class="mark-rows-inner"></div>
+      <button class="secondary" style="margin-top:6px" onclick="addMark(this,'disappearance')">＋ 消失标记</button>
+      <button class="secondary" onclick="addMark(this,'reappearance')">＋ 复现标记</button>
+    </div>`;
+  document.getElementById('segments').appendChild(wrap);
+  renumber();
+  const p = prefill || {};
+  wrap.querySelector('.seg-name').value = p.name || '';
+  (p.calibrations || []).forEach(c => addCal(wrap.querySelector('.cal-rows'), c, true));
+  if (!(p.calibrations || []).length) { addCal(wrap.querySelector('.cal-rows')); addCal(wrap.querySelector('.cal-rows')); }
+  (p.valid_intervals || []).forEach(iv => addIv(wrap.querySelector('.iv-rows'), iv, true));
+  if (!(p.valid_intervals || []).length) addIv(wrap.querySelector('.iv-rows'));
+  (p.marks || []).forEach(m => addMark(wrap.querySelector('.mark-rows-inner'), m.kind, m, true));
+}
+function renumber() {
+  document.querySelectorAll('.segment').forEach((el, i) =>
+    el.querySelector('.segno').textContent = i + 1);
+}
+function addCal(btnOrRow, prefill, direct) {
+  const row = direct ? btnOrRow : btnOrRow.previousElementSibling;
+  const div = document.createElement('div');
+  div.className = 'grid2';
+  div.style.marginTop = '6px';
+  div.innerHTML = `
+    <div><label>相机时刻</label><input class="cal-cam" type="text" placeholder="12:00:00"></div>
+    <div><label>UTC 时刻</label><input class="cal-utc" type="text" placeholder="2026-12-08T12:00:00Z">
+      <button class="secondary del" style="margin-top:4px" onclick="this.parentElement.parentElement.remove()">删</button></div>`;
+  if (prefill) {
+    div.querySelector('.cal-cam').value = prefill.camera || '';
+    div.querySelector('.cal-utc').value = prefill.utc || '';
+  }
+  row.appendChild(div);
+}
+function addIv(btnOrRow, prefill, direct) {
+  const row = direct ? btnOrRow : btnOrRow.previousElementSibling;
+  const div = document.createElement('div');
+  div.className = 'grid3';
+  div.style.marginTop = '6px';
+  div.innerHTML = `
+    <input class="iv-start" type="text" placeholder="起 11:56:00">
+    <input class="iv-end" type="text" placeholder="止 12:09:30">
+    <button class="secondary del" onclick="this.parentElement.remove()">删</button>`;
+  if (prefill) {
+    div.querySelector('.iv-start').value = prefill.camera_start || '';
+    div.querySelector('.iv-end').value = prefill.camera_end || '';
+  }
+  row.appendChild(div);
+}
+function addMark(btnOrInner, kind, prefill, direct) {
+  const row = direct ? btnOrInner : btnOrInner.previousElementSibling;
+  const label = kind === 'disappearance' ? '消失' : '复现';
+  const div = document.createElement('div');
+  div.className = 'grid3';
+  div.style.marginTop = '6px';
+  div.innerHTML = `
+    <span class="muted">星光${label}</span>
+    <input class="mark-cam mark-${kind}" type="text" placeholder="相机时刻 12:02:11">
+    <button class="secondary del" onclick="this.parentElement.remove()">删</button>`;
+  div.dataset.kind = kind;
+  if (prefill) div.querySelector('.mark-cam').value = prefill.camera_time || '';
+  row.appendChild(div);
+}
+
+function collectPayload() {
+  const segments = [...document.querySelectorAll('.segment')].map(seg => ({
+    name: seg.querySelector('.seg-name').value.trim(),
+    calibrations: [...seg.querySelectorAll('.cal-rows > div')].map(d => ({
+      camera: d.querySelector('.cal-cam').value.trim(),
+      utc: d.querySelector('.cal-utc').value.trim(),
+    })).filter(c => c.camera && c.utc),
+    valid_intervals: [...seg.querySelectorAll('.iv-rows > div')].map(d => ({
+      camera_start: d.querySelector('.iv-start').value.trim(),
+      camera_end: d.querySelector('.iv-end').value.trim(),
+    })).filter(v => v.camera_start && v.camera_end),
+    marks: [...seg.querySelectorAll('.mark-rows-inner > div')].map(d => ({
+      kind: d.dataset.kind,
+      camera_time: d.querySelector('.mark-cam').value.trim(),
+    })).filter(m => m.camera_time),
+  }));
+  return {
+    predicted_start_utc: document.getElementById('winStart').value.trim() || null,
+    predicted_end_utc: document.getElementById('winEnd').value.trim() || null,
+    no_disappearance: document.getElementById('noDisappear').checked,
+    segments,
+  };
+}
+
+async function submitStation() {
+  try {
+    const mode = document.querySelector('input[name=mode]:checked').value;
+    const d = await api(`/api/stations/${currentStationId}/submissions`, {
+      method: 'POST',
+      body: JSON.stringify({mode, data: collectPayload()}),
+    });
+    const j = d.judgment;
+    const msg = {
+      positive: `阳性已${d.report_state==='draft'?'存草稿':'换发'}：消失 ${j.disappearance_utc}，复现 ${j.reappearance_utc}`,
+      negative: '阴性报告：确认未见消失且全窗录像覆盖',
+      pending: '待核：' + (j.reasons[0] || '证据不足'),
+    }[j.status];
+    toast(msg + `（旧报作废 ${d.superseded_count} 份）`, j.status !== 'pending');
+    await loadStation(currentStationId);
+  } catch (e) { toast(e.message, false); }
+}
+
+function renderStationReports(reports) {
+  document.getElementById('stationReports').innerHTML = reports.map(r => `
+    <div class="report">
+      <div class="row" style="justify-content:space-between">
+        <strong>报告 #${r.id}</strong>${badge(r.status, r.report_state)}
+      </div>
+      <div class="meta">提交 #${r.submission_id} · 生成于 ${esc(r.created_at)}
+        ${r.superseded_at ? '· 作废于 ' + esc(r.superseded_at) : ''}</div>
+      ${r.disappearance_utc ? `<div class="times">消失 ${esc(r.disappearance_utc)}<br>复现 ${esc(r.reappearance_utc)}</div>` : ''}
+      ${r.reasons.map(x => `<div class="reason">• ${esc(x)}</div>`).join('')}
+      ${r.gaps.map(x => `<div class="gap">• ${esc(x)}</div>`).join('')}
+      ${r.supersede_reason ? `<div class="reason">作废原因：${esc(r.supersede_reason)}</div>` : ''}
+      ${r.report_state === 'draft'
+        ? `<button style="margin-top:8px" onclick="issueDraft(${r.id})">人工复核通过，换发为生效报告</button>` : ''}
+    </div>`).join('') || '<div class="muted">本站暂无报告</div>';
+}
+
+async function issueDraft(id) {
+  try {
+    await api(`/api/reports/${id}/issue`, {method:'POST'});
+    toast('草稿 #' + id + ' 已换发为生效报告');
+    await loadStation(currentStationId);
+  } catch (e) { toast(e.message, false); }
+}
+
+async function seedDemo() {
+  try {
+    const d = await api('/api/seed', {method:'POST', body: JSON.stringify({})});
+    toast('演示数据已载入，新增：' + (d.created.map(x=>x.code).join(', ') || '无（代号已存在）'));
+    await loadStations();
+    const first = stations.find(s => s.code === 'S1');
+    if (first) loadStation(first.id);
+  } catch (e) { toast(e.message, false); }
+}
+
+loadStations().catch(e => toast('加载失败：' + e.message, false));
+</script>
+</body>
+</html>

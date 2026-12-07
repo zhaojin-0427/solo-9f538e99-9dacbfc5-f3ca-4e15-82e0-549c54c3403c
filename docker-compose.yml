@@ -1,0 +1,15 @@
+services:
+  occult-review:
+    build: .
+    image: occult-review:demo
+    container_name: occult-review-demo
+    ports:
+      - "8000:8000"
+    environment:
+      OCCULT_DB_PATH: /data/occult.db
+    volumes:
+      - occult-data:/data
+    restart: unless-stopped
+
+volumes:
+  occult-data:

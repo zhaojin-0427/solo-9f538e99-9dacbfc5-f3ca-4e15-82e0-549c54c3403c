@@ -77,6 +77,24 @@ def create_app(db_path: str | None = None) -> Flask:
             "POST", "/api/reports/<report_id>/issue", report_id=report_id
         )
 
+    @app.post("/api/localization/evaluate")
+    def localization_evaluate():
+        return _invoke("POST", "/api/localization/evaluate")
+
+    @app.post("/api/localization/runs")
+    def localization_runs_create():
+        return _invoke("POST", "/api/localization/runs")
+
+    @app.get("/api/localization/runs")
+    def localization_runs_list():
+        return _invoke("GET", "/api/localization/runs")
+
+    @app.get("/api/localization/runs/<int:run_id>")
+    def localization_run_detail(run_id: int):
+        return _invoke(
+            "GET", "/api/localization/runs/<run_id>", run_id=run_id
+        )
+
     @app.get("/")
     def index():
         return send_from_directory(STATIC_DIR, "index.html")

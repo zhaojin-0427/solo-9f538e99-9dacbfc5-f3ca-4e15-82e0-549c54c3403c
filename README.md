@@ -24,22 +24,71 @@ SQLite。
 7. 相机挂钟支持 `HH:MM:SS` 钟面写法（日期取本段首个对时点的 UTC 日期，
    自动处理跨午夜回绕）与完整无时区日期时间；UTC 必须带 `Z` 或 `+00:00`。
 
+## 影心横向定位（汇总页「影心横向定位」页签）
+
+在原多站复核台之外新增汇总核算页：汇总员填入圆影半径 `R`（公里）、
+沿轨速度 `v`（公里/秒）、时刻容差 `τ`（秒），勾选**至少一份当前生效
+阳性报告**（可加选生效阴性报告），并为每个入选站填写：
+
+- 横向坐标 `xᵢ`（公里，与影心轨迹横向轴同一原点、带符号）；
+- 影心经过本站横截面的 UTC 时刻 `tᵢ`（`...Z`）。
+
+核算假设圆影匀速直行，待求量是影心轨迹的横向坐标 `c`：
+
+- 站 `i` 到影心的距离平方为 `v²(t−tᵢ)² + (xᵢ−c)²`，站在圆影内的
+  时间区间半宽为 `qᵢ(c)=√(R²−(c−xᵢ)²)/v`；
+- **阳性站**：建模消失/复现时刻 `tᵢ∓q` 各自落在报告值 `D/U` 的 ±τ
+  内（不等式含等号），等价于 `q∈[L,H]`，再与 `q≤R/v` 相交，得到
+  该站对 `c` 的闭区间约束；
+- **阴性站**：只排除其**原提交预测窗**（取自该报告 `submission_id`
+  的 payload 快照）内存在**正时长**遮挡的 `c`：排除集是开区间
+  `(xⱼ−ρ, xⱼ+ρ)`，`ρ=√(R²−(vQ)²)`，`Q=max(0, Wₛ−tⱼ, tⱼ−Wₑ)`；
+  边界处遮挡时长为 0，按规则保留为可行点；
+- 全部约束用临界坐标扫描 + 逐点/逐格直接判定求交，**列出影心 `c` 的
+  全部可行区间**，端点开闭按该点是否满足全部约束如实标注
+  （`[ ] ( )`），退化到单一坐标时保留为单点 `{p}`；页面另附数轴
+  示意图（绿条可行区间、橙菱形单点、红虚线阴性排除带、蓝三角站坐标）
+  与各站推导明细表，每条结果都附来源报告号与原提交号。
+
+**无解时**返回两组足以复现冲突的站组：按勾选顺序逐站加入、算到首次
+无解的前缀（`conflict.prefix`），以及删除式极小冲突核
+（`conflict.core`，已验证移去其中任一站即有解，`core_minimal=true`），
+页面可一键把冲突组回填表单重算。
+
+**留痕与回查**：「开始核算并留存」写 `localization_runs` 表（请求输入、
+结果快照、来源报告号顺序）；历史记录可打开回查，后端逐份核对来源报告
+当前是否仍为 `active`——任一来源已停用/缺失即返回 `freshness.stale=true`
+及该站当前生效报告号，页面显示「结果过期」横幅，并支持按当前生效报告
+重新核算（新建记录）或按原输入重算。试算按钮走 `/evaluate` 不留存。
+
+页面内置四个基于演示三站的算例按钮（自动先 `POST /api/seed`）：
+单阳性有解（τ=15 → `[-77.045441, 77.045441]` km）、容差收窄双区间
+（τ=11 → `[-72,-26.664583]` 与 `[26.664583,72]`）、阴性裁切
+（S3 x=100 → `[-77.045441,-20]`，负开洞边界 −20 保留为闭端）、
+无解冲突（S3 x=0 → 冲突核 `{#1 S1,#3 S3}`）。
+
 ## 目录
 
 ```
 app/
   timeutils.py      UTC/相机时钟解析、SegmentClock 线性内插（禁外推）
   judge.py          单站判定：阳性/阴性/待核、缺口计算、跨午夜归一化
-  db.py             SQLite 表结构与留痕（报告只新增/作废，不删除不改写）
+  localize.py       影心横向定位：圆影匀速模型、区间求解/开闭端/单点、
+                    冲突前缀与极小冲突核、来源新鲜度核对
+  db.py             SQLite 表结构与留痕（报告只新增/作废，不删除不改写；
+                    含 localization_runs 核算记录）
   web.py            框架无关路由与处理器（Flask 与冒烟服务共用）
   flask_app.py      Flask 薄适配层 + 静态页托管（容器正式入口）
   seed.py           演示三站：阳性 S1、待核 S2（缺帧+越对时范围）、阴性 S3
-  static/index.html 单页界面（原生 JS，无外部依赖，离线可用）
+  static/index.html 单页界面（原生 JS，无外部依赖，离线可用；含复核台与
+                    影心横向定位两个页签）
 tools/
   smoke_server.py   纯标准库 wsgiref 服务，无 Flask 环境复用同一套路由
   seed_cli.py       命令行灌演示数据
   selftest.py       端到端自测：缺帧降级、改时停用换发、站间隔离
-tests/              45 个 unittest 用例（仅标准库）
+  localize_selftest.py  定位核算端到端：有解/双区间/阴性裁切/无解冲突、
+                    留存、报告换发后回查标过期、停用报告 409
+tests/              63 个 unittest 用例（仅标准库；含 test_localize.py）
 run_tests.py        隔离模式测试入口
 Dockerfile / docker-compose.yml / requirements.txt
 ```
@@ -75,8 +124,9 @@ python -I tools/seed_cli.py /tmp/occult.db        # 另开终端灌演示数据
 ## 测试与自测
 
 ```bash
-python -I run_tests.py        # 45 个单元/路由/HTTP 冒烟用例
-python -I tools/selftest.py   # 端到端：缺帧、改时、manual 复核、站间隔离
+python -I run_tests.py              # 63 个单元/路由/HTTP 冒烟用例
+python -I tools/selftest.py         # 端到端：缺帧、改时、manual 复核、站间隔离
+python -I tools/localize_selftest.py # 定位：有解/双区间/裁切/无解、换发后回查过期
 ```
 
 ## HTTP 接口
@@ -91,6 +141,10 @@ python -I tools/selftest.py   # 端到端：缺帧、改时、manual 复核、�
 | GET  | `/api/reports/<id>` | 单份报告 |
 | POST | `/api/reports/<id>/issue` | 人工复核通过，草稿换发生效 |
 | POST | `/api/seed` | 灌演示三站 |
+| POST | `/api/localization/evaluate` | 影心横向定位试算（不留存），body：`{radius_km,speed_km_s,tolerance_s,stations:[{report_id,x_km,center_utc}]}` |
+| POST | `/api/localization/runs` | 核算并留存一条回查记录，返回 `run_id` 与结果快照 |
+| GET  | `/api/localization/runs` | 核算记录列表（含按当前报告状态计算的 `stale` 标记） |
+| GET  | `/api/localization/runs/<id>` | 记录详情 + `freshness`（逐份来源报告当前状态/当前生效报告号） |
 
 ## 已实现
 
@@ -101,26 +155,58 @@ python -I tools/selftest.py   # 端到端：缺帧、改时、manual 复核、�
 - SQLite 原报留存：重新上报只作废旧报并新增，提交 payload 整体快照；
 - auto 直接换发 / manual 草稿人工复核两条更正路径；
 - 站间隔离、全量报告查询、作废原因留痕；
-- 单页前端（站点看板、分段录入、报告留痕、草稿换发按钮）；
-- Docker Compose（gunicorn + Flask）与无 Flask 标准库冒烟双入口。
+- 单页前端两个页签：原站点复核台（站点看板、分段录入、报告留痕、草稿换发）
+  与新增「影心横向定位」工作台（参数录入、报告勾选、逐站 xᵢ/tᵢ、区间与
+  数轴图、冲突组、核算留存与回查过期横幅、算例一键填充）；
+- 影心横向定位纯标准库求解器 `app/localize.py`：容差区间推导、圆弦几何、
+  临界扫描求全部可行 c 区间（开闭端/单点如实保留）、阴性正时长遮挡开洞、
+  首次无解前缀 + 删除式极小冲突核、来源报告新鲜度核对；
+- 定位核算记录落库 `localization_runs`（请求/结果/来源报告号快照），
+  回查时来源报告换发停用即标 `stale` 并给出当前生效报告号；
+- Docker Compose（gunicorn + Flask）与无 Flask 标准库冒烟双入口；新增
+  模块随 `COPY app ./app` 自动进入镜像，无需改 Dockerfile/compose。
 
 ## 已验证
 
-- `python -I run_tests.py`：**45/45 通过**（时间换算、判定矩阵、SQLite
-  留痕、路由校验、wsgiref 真实 socket HTTP 冒烟）；
-- `python -I tools/selftest.py`：缺帧使阳性降级待核并报出 49 秒缺口；
-  改对时点后旧报 `superseded`、auto 新报直接生效、manual 草稿复核后
-  换发；邻站报告不受影响；历史报告全部可查；
-- 冒烟服务实跑：seed 三站结论为 positive / pending / negative，首页与
-  API 经 HTTP 调用全部正常。
+- `python -I run_tests.py`：**63/63 通过**（原 45 个时间换算/判定矩阵/
+  SQLite 留痕/路由/wsgiref HTTP 冒烟用例 + 新增 18 个定位用例：纯几何
+  区间、开闭端原子合并、单点、双阳性相切、阴性裁切与开洞边界、冲突核
+  最小性、参数校验、留存/换发/过期回查、真实 socket 定位全流程）；
+- `python -I tools/localize_selftest.py`：四个算例全部符合手算——
+  单阳性 τ=15 得 `[-77.045441, 77.045441]`；τ=11 分裂为
+  `[-72,-26.664583]`、`[26.664583,72]`；S3 x=100 裁切得
+  `[-77.045441,-20]`（负开洞边界 −20 零时长接触，闭端保留）；
+  S3 x=0 无解，前缀与极小冲突核均为 `{#1 S1,#3 S3}` 且
+  `core_minimal=true`；留存 #1 后 S1 换发（#1→superseded、#4 active），
+  回查 #1 返回 `stale=true` 并指到当前生效 #4，旧报告号再核算返回 409，
+  新报告号核算恢复有解；
+- `python -I tools/selftest.py`：原有缺帧降级、改时换发、manual 复核、
+  站间隔离端到端自测仍全部通过（无回归）；
+- 真实 HTTP 冒烟（`tools/smoke_server.py 8013` + curl）：`/` 已含新页签
+  与全部控件；`/api/localization/evaluate|runs` 三算例、留存、换发后
+  `GET /api/localization/runs/<id>` 过期标记均经真实 socket 验证；
+- 用 Node 22 + 极简 DOM 桩执行线上页面脚本并以真实 API 数据驱动全部
+  渲染分支（四种结果、SVG 数轴、过期/新鲜横幅、历史列表），无运行时
+  错误（脚本另经 `node --check` 语法校验）。
 
 ## 待补 / 已知限制
 
-- 交付环境无 Docker 守护进程且无网络，`docker compose up --build` 未在
-  本机实际构建；Dockerfile/compose 已按常规 gunicorn 用法编写，需在有
-  Docker 的环境做一次构建确认。
+- **本机无 Docker 运行时**（无 `docker`/`docker-compose` 可执行文件、
+  无 daemon），且环境无 pip/Flask、无网络，`docker compose up --build`
+  与 Flask/gunicorn 入口未在本机实际启动；compose/Dockerfile 未改动、
+  语法与拷贝路径已核对，新路由在 Flask 适配层按既有模式逐一登记，
+  但需在有 Docker 的环境按任务要求执行一次
+  `docker compose up --build` 并打开 http://localhost:8000 做最终确认。
+  本次功能实测全部走项目官方的纯标准库冒烟入口（与容器共用
+  `app/web.py` 同一张路由表与同一个 `index.html`）。
 - 无认证鉴权与多用户写冲突控制，定位为单事件演示；多汇总员并发写同一站
-  时仅靠每次重新判定保证最终一致，未加行锁/乐观锁。
-- 时间输入为文本框，未做前端日期控件与输入提示增强；错误信息以后端
-  返回为准。
+  时仅靠每次重新判定保证最终一致，未加行锁/乐观锁；定位核算记录目前只
+  追加，不支持删除/标注（回查以只读快照 + 实时新鲜度为准）。
+- 定位模型按题面做了简化：影心轨迹为单一直线、横向轴原点由汇总员的
+  `xᵢ` 坐标约定统一；各站 `tᵢ` 作为填报输入独立参与约束，未再用统一
+  速度 `v` 对站间沿轨位置做额外一致性校验（题面未要求该约束）。
+  时间与坐标用浮点 + 微小数值容差判边界（时间 1e-5 s、坐标 1e-7 km），
+  极端贴近的端点可能被合并；正式使用建议输入到秒/0.1 km 量级。
+- 时间输入为文本框，未做前端日期控件与输入提示增强；结果区间的图形为
+  自绘 SVG 数轴，未做拖拽交互；错误信息以后端返回为准。
 - 预测窗按单次掩星固定，未建模多事件/多目标星。

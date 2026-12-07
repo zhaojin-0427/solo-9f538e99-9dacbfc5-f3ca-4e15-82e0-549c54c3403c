@@ -84,6 +84,45 @@ class SmokeServerTest(unittest.TestCase):
         status, _, _ = self._req("GET", "/static/nope.js")
         self.assertEqual(status, 404)
 
+    def test_localization_flow_over_http(self):
+        self._req("POST", "/api/seed", {})
+        status, _, raw = self._req("GET", "/api/reports")
+        reports = json.loads(raw)["reports"]
+        r1 = next(r for r in reports if r["station_code"] == "S1"
+                   and r["report_state"] == "active" and r["status"] == "positive")
+        r3 = next(r for r in reports if r["station_code"] == "S3"
+                   and r["report_state"] == "active" and r["status"] == "negative")
+        body = {
+            "radius_km": "120", "speed_km_s": "1", "tolerance_s": "15",
+            "stations": [
+                {"report_id": r1["id"], "x_km": "0",
+                 "center_utc": "2026-12-08T12:03:58Z"},
+                {"report_id": r3["id"], "x_km": "0",
+                 "center_utc": "2026-12-08T12:02:00Z"},
+            ],
+        }
+        status, _, raw = self._req("POST", "/api/localization/evaluate", body)
+        self.assertEqual(status, 200, raw)
+        result = json.loads(raw)
+        self.assertFalse(result["feasible"])
+        self.assertEqual({c["report_id"] for c in result["conflict"]["core"]},
+                         {r1["id"], r3["id"]})
+
+        body["stations"].pop()  # 只留 S1 → 有解
+        status, _, raw = self._req("POST", "/api/localization/runs", body)
+        self.assertEqual(status, 201, raw)
+        run_id = json.loads(raw)["run_id"]
+
+        status, _, raw = self._req("GET", f"/api/localization/runs/{run_id}")
+        self.assertEqual(status, 200)
+        detail = json.loads(raw)
+        self.assertFalse(detail["freshness"]["stale"])
+        self.assertEqual(detail["run"]["source_report_ids"], [r1["id"]])
+
+        status, _, raw = self._req("GET", "/api/localization/runs")
+        self.assertEqual(status, 200)
+        self.assertTrue(any(r["id"] == run_id for r in json.loads(raw)["runs"]))
+
 
 if __name__ == "__main__":
     unittest.main()

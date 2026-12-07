@@ -50,6 +50,17 @@ CREATE TABLE IF NOT EXISTS reports (
 
 CREATE INDEX IF NOT EXISTS idx_reports_station ON reports(station_id);
 CREATE INDEX IF NOT EXISTS idx_submissions_station ON submissions(station_id);
+
+CREATE TABLE IF NOT EXISTS localization_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    request_json TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    source_report_ids_json TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_localization_runs_created
+    ON localization_runs(created_at);
 """
 
 
@@ -119,6 +130,12 @@ def latest_submission(conn: sqlite3.Connection, station_id: int) -> sqlite3.Row 
     return conn.execute(
         "SELECT * FROM submissions WHERE station_id = ? ORDER BY id DESC LIMIT 1",
         (station_id,),
+    ).fetchone()
+
+
+def get_submission(conn: sqlite3.Connection, submission_id: int) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT * FROM submissions WHERE id = ?", (submission_id,)
     ).fetchone()
 
 
@@ -235,4 +252,50 @@ def report_to_dict(row: sqlite3.Row) -> dict:
         "supersede_reason": row["supersede_reason"],
         "created_at": row["created_at"],
         "superseded_at": row["superseded_at"],
+    }
+
+
+# ---------------------------------------------------------------- 影心定位核算留痕
+
+def insert_localization_run(
+    conn: sqlite3.Connection,
+    request: dict,
+    result: dict,
+    source_report_ids: list[int],
+) -> int:
+    """保存一次影心横向定位核算（请求输入 + 结果快照 + 来源报告号顺序）。"""
+    cur = conn.execute(
+        "INSERT INTO localization_runs(created_at, request_json, result_json, "
+        "source_report_ids_json) VALUES (?, ?, ?, ?)",
+        (
+            _now(),
+            json.dumps(request, ensure_ascii=False, sort_keys=True),
+            json.dumps(result, ensure_ascii=False, sort_keys=True),
+            json.dumps(source_report_ids),
+        ),
+    )
+    return int(cur.lastrowid)
+
+
+def list_localization_runs(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    return list(
+        conn.execute("SELECT * FROM localization_runs ORDER BY id DESC")
+    )
+
+
+def get_localization_run(
+    conn: sqlite3.Connection, run_id: int
+) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT * FROM localization_runs WHERE id = ?", (run_id,)
+    ).fetchone()
+
+
+def localization_run_to_dict(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "created_at": row["created_at"],
+        "request": json.loads(row["request_json"]),
+        "result": json.loads(row["result_json"]),
+        "source_report_ids": json.loads(row["source_report_ids_json"]),
     }

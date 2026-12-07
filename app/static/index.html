@@ -71,15 +71,62 @@
   summary { cursor:pointer; color:var(--muted); font-size:12px; }
   code { background:var(--chip); padding:1px 5px; border-radius:4px; font-size:12px; }
   .radio-row label { display:inline-block; margin-right:14px; color:var(--text); font-size:13px; }
+  /* 页签 */
+  .tabs { margin-left:auto; display:flex; gap:6px; }
+  .tab { background:var(--chip); color:var(--muted); padding:8px 16px; border-radius:8px 8px 0 0;
+         font-size:13px; font-weight:600; }
+  .tab.active { background:var(--accent); color:#fff; }
+  .layout-locate { grid-template-columns: 420px 1fr; align-items:start; }
+  .loc-pick { display:flex; gap:8px; align-items:flex-start; padding:8px 10px; border:1px solid var(--line);
+              border-radius:8px; margin-bottom:6px; background:var(--panel2); cursor:pointer; font-size:13px; }
+  .loc-pick:hover { border-color:var(--accent); }
+  .loc-pick input { margin-top:3px; }
+  .loc-pick .pick-main { flex:1; min-width:0; }
+  .loc-pick .pick-sub { color:var(--muted); font-size:11px; font-family:ui-monospace,monospace;
+                        overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .loc-order-tag { display:inline-block; min-width:20px; text-align:center; background:var(--accent);
+                   color:#fff; border-radius:999px; font-size:11px; padding:0 6px; margin-right:4px; }
+  .loc-row { border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:8px; background:var(--panel2); }
+  .loc-row .loc-x, .loc-row .loc-t { font-size:12px; padding:6px 8px; }
+  .interval-card { border:1px solid var(--line); border-left:4px solid var(--ok); border-radius:8px;
+                   padding:10px 12px; margin:8px 0; background:var(--panel2); }
+  .interval-card.point { border-left-color:var(--warn); }
+  .interval-card .bracket { font-family:ui-monospace,monospace; font-size:18px; font-weight:700;
+                            color:var(--ok); letter-spacing:.02em; }
+  .interval-card.point .bracket { color:var(--warn); }
+  .endpoint-note { color:var(--muted); font-size:12px; margin-top:3px; }
+  .verdict { border-radius:10px; padding:12px 14px; margin-bottom:12px; font-size:14px; }
+  .verdict.ok { background:rgba(51,194,127,.12); border:1px solid var(--ok); color:var(--ok); }
+  .verdict.bad { background:rgba(239,95,107,.12); border:1px solid var(--bad); color:var(--bad); }
+  .verdict.stale { background:rgba(240,169,60,.12); border:1px solid var(--warn); color:var(--warn); }
+  .run-item { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:6px;
+              background:var(--panel2); cursor:pointer; font-size:12px; }
+  .run-item:hover { border-color:var(--accent); }
+  .run-item.active { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+  .conflict-box { border:1px solid var(--bad); border-radius:8px; padding:10px 12px; margin:8px 0;
+                  background:rgba(239,95,107,.07); }
+  .axis-wrap { overflow-x:auto; margin:6px 0 2px; }
+  .axis-svg { min-width:640px; width:100%; height:auto; display:block; }
+  .src-chip { display:inline-block; margin:2px 4px 2px 0; padding:2px 9px; border-radius:999px;
+              background:var(--chip); font-size:12px; font-family:ui-monospace,monospace; }
+  .mini-table { width:100%; border-collapse:collapse; font-size:12px; margin-top:6px; }
+  .mini-table th, .mini-table td { border-bottom:1px solid var(--line); padding:5px 7px; text-align:left;
+                                   vertical-align:top; }
+  .mini-table th { color:var(--muted); font-weight:600; }
+  .mini-table td.num { font-family:ui-monospace,monospace; white-space:nowrap; }
 </style>
 </head>
 <body>
 <header>
   <h1>单次掩星 · 多站复核台</h1>
   <span class="hint">UTC 时间格式 <code>2026-12-08T12:00:00Z</code>；相机挂钟可写 <code>12:03:10</code>（日期取本段首个对时点）或完整无时区时间。相机时刻仅在同段相邻对时点之间线性换算，不外推。</span>
+  <nav class="tabs">
+    <button type="button" id="tabReview" class="tab active" onclick="switchView('review')">站点复核</button>
+    <button type="button" id="tabLocate" class="tab" onclick="switchView('locate')">影心横向定位</button>
+  </nav>
 </header>
 
-<div class="layout">
+<div class="layout" id="viewReview">
   <div>
     <div class="panel">
       <h2>汇总 · 各站状态</h2>
@@ -140,6 +187,61 @@
 
       <h2 style="margin-top:22px">本站报告留痕</h2>
       <div id="stationReports"></div>
+    </div>
+  </div>
+</div>
+
+<div class="layout layout-locate" id="viewLocate" style="display:none">
+  <div>
+    <div class="panel">
+      <h2>影心横向定位 · 核算参数</h2>
+      <div class="grid3" style="grid-template-columns:1fr 1fr 1fr; gap:8px">
+        <div><label>影半径 R（公里）</label><input type="text" id="locRadius" inputmode="decimal" value="120"></div>
+        <div><label>沿轨速度 v（公里/秒）</label><input type="text" id="locSpeed" inputmode="decimal" value="1"></div>
+        <div><label>时刻容差 τ（秒）</label><input type="text" id="locTol" inputmode="decimal" value="15"></div>
+      </div>
+      <div class="row" style="margin-top:10px; flex-wrap:wrap">
+        <button onclick="runLocate(true)">开始核算并留存</button>
+        <button class="secondary" onclick="runLocate(false)">仅试算（不留存）</button>
+      </div>
+      <div class="row" style="margin-top:8px; flex-wrap:wrap; gap:6px">
+        <button class="secondary" style="padding:6px 10px" onclick="fillDemo('solve')">算例：单阳性有解</button>
+        <button class="secondary" style="padding:6px 10px" onclick="fillDemo('arms')">算例：容差收窄双区间</button>
+        <button class="secondary" style="padding:6px 10px" onclick="fillDemo('clip')">算例：阴性裁切</button>
+        <button class="secondary danger" style="padding:6px 10px" onclick="fillDemo('conflict')">算例：无解冲突</button>
+      </div>
+      <p class="muted" style="margin:10px 0 0">
+        模型：圆影匀速直行，待求量为影心轨迹的横向坐标 <code>c</code>（与各站 <code>xᵢ</code> 同一原点、公里、带符号）。
+        阳性站要求建模消失/复现时刻各自落在报告值 ±τ 内；阴性站只排除其<b>原提交预测窗</b>内存在正时长遮挡的 <code>c</code> 位置。
+        核算只取当前<b>生效</b>报告及其原提交，结果附报告号；留存记录可回查，来源报告一旦换发停用即标过期。
+      </p>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <h2>选择生效报告（至少 1 份阳性）</h2>
+      <div id="locReportPicker" class="muted">加载中…</div>
+      <div class="row" style="margin-top:6px">
+        <button class="secondary" style="padding:5px 10px" onclick="selectAllPositives()">全选阳性</button>
+        <button class="secondary" style="padding:5px 10px" onclick="clearLocSelection()">清空选择</button>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <h2>入选站参数（按勾选顺序）</h2>
+      <div id="locStationRows" class="muted">尚未选择报告；勾选上方报告后，在此逐站填写横向坐标 xᵢ 与影心过本站横截面 UTC 时刻 tᵢ。</div>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <h2>历史核算与回查</h2>
+      <div id="locRuns" class="muted">加载中…</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="panel">
+      <h2>可行横坐标区间与冲突回查</h2>
+      <div id="locReviewBanner"></div>
+      <div id="locResult" class="muted">选择报告、填好各站 xᵢ / tᵢ 后点击「开始核算并留存」。可先点左侧算例按钮快速试算。</div>
     </div>
   </div>
 </div>
@@ -424,6 +526,525 @@ async function seedDemo() {
     const first = stations.find(s => s.code === 'S1');
     if (first) loadStation(first.id);
   } catch (e) { toast(e.message, false); }
+}
+
+// ============================================================
+// 影心横向定位
+// ============================================================
+let locReports = [];          // 可选的生效阳性/阴性报告
+let locOrder = [];            // 勾选顺序的报告 id
+let locInputs = {};           // reportId -> {x, t}
+let locLastResult = null;     // 最近一次核算结果（用于冲突组回填）
+let locCurrentRunId = null;    // 正在回查的核算记录
+let locReviewDetail = null;   // 最近一次回查详情（含 freshness）
+
+function switchView(v) {
+  document.getElementById('viewReview').style.display = v === 'review' ? 'grid' : 'none';
+  document.getElementById('viewLocate').style.display = v === 'locate' ? 'grid' : 'none';
+  document.getElementById('tabReview').classList.toggle('active', v === 'review');
+  document.getElementById('tabLocate').classList.toggle('active', v === 'locate');
+  if (v === 'locate') { loadLocReports(); loadLocRuns(); }
+}
+
+function locFmt(x, digits = 2) {
+  const n = Number(x);
+  return Number.isFinite(n) ? n.toFixed(digits).replace(/\.?0+$/, '') : String(x);
+}
+
+function locMidpointUtc(r) {
+  if (!r.disappearance_utc || !r.reappearance_utc) return '';
+  const a = Date.parse(r.disappearance_utc), b = Date.parse(r.reappearance_utc);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return '';
+  const m = new Date((a + b) / 2);
+  const p = n => String(n).padStart(2, '0');
+  return `${m.getUTCFullYear()}-${p(m.getUTCMonth()+1)}-${p(m.getUTCDate())}T` +
+         `${p(m.getUTCHours())}:${p(m.getUTCMinutes())}:${p(m.getUTCSeconds())}Z`;
+}
+
+async function loadLocReports() {
+  try {
+    const data = await api('/api/reports');
+    locReports = data.reports
+      .filter(r => r.report_state === 'active' && (r.status === 'positive' || r.status === 'negative'))
+      .sort((a, b) => (a.station_code || '').localeCompare(b.station_code || '') || a.id - b.id);
+    renderLocPicker();
+    renderLocRows();
+  } catch (e) {
+    document.getElementById('locReportPicker').innerHTML =
+      `<span style="color:var(--bad)">报告加载失败：${esc(e.message)}</span>`;
+  }
+}
+
+function renderLocPicker() {
+  const box = document.getElementById('locReportPicker');
+  if (!locReports.length) {
+    box.className = 'muted';
+    box.innerHTML = '暂无生效的阳性/阴性报告。请先在「站点复核」页载入演示三站或报送报告。';
+    return;
+  }
+  box.className = '';
+  box.innerHTML = locReports.map(r => {
+    const checked = locOrder.includes(r.id) ? 'checked' : '';
+    const sub = r.status === 'positive'
+      ? `消失 ${r.disappearance_utc} ｜ 复现 ${r.reappearance_utc}`
+      : '确认未见消失，全预测窗录像覆盖（阴性）';
+    return `<label class="loc-pick">
+      <input type="checkbox" ${checked} onchange="toggleLocReport(${r.id}, this.checked)">
+      <span class="pick-main">
+        <span class="row" style="justify-content:space-between">
+          <span><strong>${esc(r.station_code)}</strong> #${r.id}
+            <span class="badge ${r.status}">${statusLabel[r.status]}</span></span>
+          <span class="muted">${esc(r.station_name || '')}</span>
+        </span>
+        <span class="pick-sub">${esc(sub)}</span>
+      </span>
+    </label>`;
+  }).join('');
+}
+
+function defaultLocInputs(r) {
+  if (r.status === 'positive') {
+    return { x: '0', t: locMidpointUtc(r) };
+  }
+  // 阴性：用站点主档预测窗中点作为 t 的建议初值
+  const st = stations.find(s => s.id === r.station_id);
+  let t = '';
+  if (st && st.predicted_start_utc && st.predicted_end_utc) {
+    const a = Date.parse(st.predicted_start_utc), b = Date.parse(st.predicted_end_utc);
+    if (Number.isFinite(a) && Number.isFinite(b)) {
+      const m = new Date((a + b) / 2), p = n => String(n).padStart(2, '0');
+      t = `${m.getUTCFullYear()}-${p(m.getUTCMonth()+1)}-${p(m.getUTCDate())}T` +
+          `${p(m.getUTCHours())}:${p(m.getUTCMinutes())}:${p(m.getUTCSeconds())}Z`;
+    }
+  }
+  return { x: '0', t };
+}
+
+function toggleLocReport(id, on) {
+  if (on) {
+    if (!locOrder.includes(id)) locOrder.push(id);
+    if (!locInputs[id]) {
+      const r = locReports.find(x => x.id === id);
+      locInputs[id] = r ? defaultLocInputs(r) : { x: '', t: '' };
+    }
+  } else {
+    locOrder = locOrder.filter(x => x !== id);
+  }
+  renderLocRows();
+}
+
+function setLocInput(id, field, value) {
+  if (!locInputs[id]) locInputs[id] = { x: '', t: '' };
+  locInputs[id][field] = value;
+}
+
+function removeLocReport(id) {
+  locOrder = locOrder.filter(x => x !== id);
+  delete locInputs[id];
+  renderLocPicker();
+  renderLocRows();
+}
+
+function selectAllPositives() {
+  locReports.filter(r => r.status === 'positive').forEach(r => {
+    if (!locOrder.includes(r.id)) locOrder.push(r.id);
+    if (!locInputs[r.id]) locInputs[r.id] = defaultLocInputs(r);
+  });
+  renderLocPicker();
+  renderLocRows();
+}
+
+function clearLocSelection() {
+  locOrder = [];
+  locInputs = {};
+  renderLocPicker();
+  renderLocRows();
+}
+
+function renderLocRows() {
+  const box = document.getElementById('locStationRows');
+  if (!locOrder.length) {
+    box.className = 'muted';
+    box.textContent = '尚未选择报告；勾选上方报告后，在此逐站填写横向坐标 xᵢ 与影心过本站横截面 UTC 时刻 tᵢ。';
+    return;
+  }
+  box.className = '';
+  box.innerHTML = locOrder.map((id, i) => {
+    const r = locReports.find(x => x.id === id);
+    if (!r) return '';
+    const inp = locInputs[id] || (locInputs[id] = { x: '', t: '' });
+    const sub = r.status === 'positive'
+      ? `报告值：消失 ${esc(r.disappearance_utc)} ｜ 复现 ${esc(r.reappearance_utc)}`
+      : `阴性报告 #${r.id}：排除依据取其原提交预测窗`;
+    return `<div class="loc-row" data-rid="${id}">
+      <div class="row" style="justify-content:space-between">
+        <strong><span class="loc-order-tag">${i + 1}</span>#${r.id} ${esc(r.station_code)}
+          <span class="badge ${r.status}">${statusLabel[r.status]}</span></strong>
+        <button type="button" class="secondary" style="padding:3px 9px" onclick="removeLocReport(${id})">移除</button>
+      </div>
+      <div class="grid2" style="margin-top:6px">
+        <div><label>横向坐标 xᵢ（公里，带符号，与影心轨迹同轴）</label>
+          <input class="loc-x" inputmode="decimal" value="${esc(inp.x)}" placeholder="如 0、-37.5、120"
+            oninput="setLocInput(${id},'x',this.value)"></div>
+        <div><label>影心经过本站横截面 UTC 时刻 tᵢ</label>
+          <input class="loc-t" value="${esc(inp.t)}" placeholder="2026-12-08T12:03:58Z"
+            oninput="setLocInput(${id},'t',this.value)"></div>
+      </div>
+      <div class="pick-sub" style="margin-top:5px">${sub}</div>
+    </div>`;
+  }).join('');
+}
+
+function collectLocateBody() {
+  const entries = [...document.querySelectorAll('#locStationRows .loc-row')].map(row => ({
+    report_id: Number(row.dataset.rid),
+    x_km: row.querySelector('.loc-x').value.trim(),
+    center_utc: row.querySelector('.loc-t').value.trim(),
+  }));
+  return {
+    radius_km: document.getElementById('locRadius').value.trim(),
+    speed_km_s: document.getElementById('locSpeed').value.trim(),
+    tolerance_s: document.getElementById('locTol').value.trim(),
+    stations: entries,
+  };
+}
+
+function applyRequestBody(body) {
+  document.getElementById('locRadius').value = body.radius_km ?? '';
+  document.getElementById('locSpeed').value = body.speed_km_s ?? '';
+  document.getElementById('locTol').value = body.tolerance_s ?? '';
+  locOrder = (body.stations || []).map(e => Number(e.report_id));
+  locInputs = {};
+  (body.stations || []).forEach(e => {
+    locInputs[Number(e.report_id)] = { x: String(e.x_km ?? ''), t: e.center_utc ?? '' };
+  });
+  renderLocPicker();
+  renderLocRows();
+}
+
+async function runLocate(save) {
+  const body = collectLocateBody();
+  if (!body.stations.length) { toast('请至少勾选一份生效报告', false); return; }
+  if (!body.radius_km || !body.speed_km_s || !body.tolerance_s) {
+    toast('请填写影半径 R、沿轨速度 v 与时刻容差 τ', false); return;
+  }
+  const bad = body.stations.find(e => !e.x_km || !e.center_utc);
+  if (bad) { toast(`报告 #${bad.report_id} 的 xᵢ 与 tᵢ 都必须填写`, false); return; }
+  const url = save ? '/api/localization/runs' : '/api/localization/evaluate';
+  try {
+    const d = await api(url, { method: 'POST', body: JSON.stringify(body) });
+    const res = save ? d.result : d;
+    locLastResult = res;
+    document.getElementById('locReviewBanner').innerHTML = '';
+    renderLocateResult(res);
+    if (save) {
+      locCurrentRunId = d.run_id;
+      await loadLocRuns();
+      toast(res.feasible ? `核算 #${d.run_id} 已留存：${res.interval_count} 个可行区间`
+                         : `核算 #${d.run_id} 已留存：无解，已给出冲突站组`, res.feasible);
+    } else {
+      toast(res.feasible ? `试算有解：${res.interval_count} 个可行区间` : '试算无解：已给出冲突站组', res.feasible);
+    }
+  } catch (e) {
+    document.getElementById('locResult').innerHTML =
+      `<div class="verdict bad">核算被拒绝：${esc(e.message)}</div>`;
+    toast(e.message, false);
+  }
+}
+
+async function fillDemo(kind) {
+  try {
+    await api('/api/seed', { method: 'POST', body: JSON.stringify({}) });
+    await loadStations();
+    await loadLocReports();
+  } catch (e) { toast('载入演示三站失败：' + e.message, false); return; }
+  const s1 = locReports.find(r => r.station_code === 'S1' && r.status === 'positive');
+  const s3 = locReports.find(r => r.station_code === 'S3' && r.status === 'negative');
+  if (!s1) { toast('演示数据中没有生效阳性 S1', false); return; }
+  const scenarios = {
+    solve:    { p: ['120', '1', '15'], sel: [['S1', { x: '0', t: '2026-12-08T12:03:58Z' }]] },
+    arms:     { p: ['120', '1', '11'], sel: [['S1', { x: '0', t: '2026-12-08T12:03:58Z' }]] },
+    clip:     { p: ['120', '1', '15'], sel: [['S1', { x: '0', t: '2026-12-08T12:03:58Z' }],
+                                              ['S3', { x: '100', t: '2026-12-08T12:02:00Z' }]] },
+    conflict: { p: ['120', '1', '15'], sel: [['S1', { x: '0', t: '2026-12-08T12:03:58Z' }],
+                                              ['S3', { x: '0', t: '2026-12-08T12:02:00Z' }]] },
+  };
+  const cfg = scenarios[kind];
+  if (!cfg) return;
+  if (cfg.sel.some(([code]) => code === 'S3') && !s3) { toast('演示数据中没有生效阴性 S3', false); return; }
+  document.getElementById('locRadius').value = cfg.p[0];
+  document.getElementById('locSpeed').value = cfg.p[1];
+  document.getElementById('locTol').value = cfg.p[2];
+  locOrder = [];
+  locInputs = {};
+  cfg.sel.forEach(([code, vals]) => {
+    const r = code === 'S1' ? s1 : s3;
+    locOrder.push(r.id);
+    locInputs[r.id] = { ...vals };
+  });
+  renderLocPicker();
+  renderLocRows();
+  await runLocate(false);
+}
+
+function locAxisSvg(res) {
+  const W = 780, H = 218, mL = 48, mR = 20, mT = 30, mB = 48;
+  const iw = W - mL - mR;
+  const coords = [];
+  res.intervals.forEach(iv => coords.push(iv.lo, iv.hi));
+  (res.station_results || []).forEach(s => {
+    coords.push(s.x_km);
+    if (s.forbidden_open_interval) {
+      coords.push(s.forbidden_open_interval.lo, s.forbidden_open_interval.hi);
+    }
+  });
+  if (!coords.length) return '';
+  let lo = Math.min(...coords), hi = Math.max(...coords);
+  if (hi - lo < 1e-9) { lo -= 10; hi += 10; }
+  const pad = (hi - lo) * 0.08;
+  lo -= pad; hi += pad;
+  const X = c => mL + ((c - lo) / (hi - lo)) * iw;
+  const yAxis = mT + 86;
+  const niceStep = raw => {
+    const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+    const n = raw / pow;
+    const step = n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10;
+    return step * pow;
+  };
+  const step = niceStep((hi - lo) / 6);
+  let svg = `<svg class="axis-svg" viewBox="0 0 ${W} ${H}" role="img"
+      aria-label="影心横向坐标可行区间数轴">`;
+  for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) {
+    const x = X(t);
+    svg += `<line x1="${x.toFixed(1)}" y1="${yAxis - 6}" x2="${x.toFixed(1)}" y2="${yAxis + 6}" stroke="#2c3a58"/>`;
+    svg += `<text x="${x.toFixed(1)}" y="${yAxis + 22}" fill="#93a0b8" font-size="11"
+      text-anchor="middle" font-family="ui-monospace,monospace">${locFmt(t, 2)}</text>`;
+  }
+  svg += `<line x1="${mL}" y1="${yAxis}" x2="${W - mR}" y2="${yAxis}" stroke="#5a6b8f" stroke-width="1.5"/>`;
+  // 阴性排除开区间（红色虚线带）
+  (res.station_results || []).filter(s => s.forbidden_open_interval).forEach(s => {
+    const f = s.forbidden_open_interval;
+    const x1 = X(f.lo), x2 = X(f.hi), y = yAxis - 36;
+    svg += `<rect x="${Math.min(x1, x2).toFixed(1)}" y="${y}" width="${Math.abs(x2 - x1).toFixed(1)}"
+      height="10" rx="3" fill="rgba(239,95,107,.16)" stroke="#ef5f6b" stroke-dasharray="4 3"/>`;
+    svg += `<text x="${((x1 + x2) / 2).toFixed(1)}" y="${y - 5}" fill="#ef5f6b" font-size="10"
+      text-anchor="middle">阴性 #${s.report_id} 排除 ${esc(f.bracket)}</text>`;
+  });
+  // 可行区间（绿色条 / 单点菱形）
+  res.intervals.forEach(iv => {
+    if (iv.kind === 'point') {
+      const x = X(iv.lo);
+      svg += `<polygon points="${x},${yAxis - 9} ${x + 8},${yAxis} ${x},${yAxis + 9} ${x - 8},${yAxis}" fill="#f0a93c"/>`;
+      return;
+    }
+    const x1 = X(iv.lo), x2 = X(iv.hi);
+    svg += `<rect x="${Math.min(x1, x2).toFixed(1)}" y="${yAxis - 5}"
+      width="${Math.max(2, Math.abs(x2 - x1)).toFixed(1)}" height="10" rx="4" fill="#33c27f"/>`;
+    [[x1, iv.lo_open], [x2, iv.hi_open]].forEach(([x, open]) => {
+      if (open) {
+        svg += `<circle cx="${x.toFixed(1)}" cy="${yAxis}" r="4.5" fill="#0f1420" stroke="#33c27f" stroke-width="2"/>`;
+      } else {
+        svg += `<line x1="${x.toFixed(1)}" y1="${yAxis - 8}" x2="${x.toFixed(1)}" y2="${yAxis + 8}" stroke="#0f1420" stroke-width="2"/>`;
+      }
+    });
+  });
+  // 入选站横向坐标（蓝色三角）
+  (res.station_results || []).forEach(s => {
+    const x = X(s.x_km), y = yAxis + 46;
+    svg += `<polygon points="${x.toFixed(1)},${y - 7} ${(x + 7).toFixed(1)},${y + 6} ${(x - 7).toFixed(1)},${y + 6}" fill="#5b8cff"/>`;
+    svg += `<text x="${x.toFixed(1)}" y="${y + 20}" fill="#9db4e8" font-size="10" text-anchor="middle"
+      font-family="ui-monospace,monospace">#${s.report_id} ${esc(s.code)} x=${esc(s.x_text)}</text>`;
+  });
+  svg += `<text x="${mL}" y="${H - 8}" fill="#93a0b8" font-size="11">
+    影心横向坐标 c（公里）：绿条=全部可行区间（端点按开闭绘制），橙菱形=单点；红虚线=阴性站排除的开区间；蓝三角=入选站 xᵢ</text>`;
+  svg += `</svg>`;
+  return `<div class="axis-wrap">${svg}</div>`;
+}
+
+function conflictStationRows(list) {
+  return (list || []).map(s => `<tr>
+    <td><span class="loc-order-tag">${s.order + 1}</span>#${s.report_id} ${esc(s.code)}
+      <span class="badge ${s.status}">${statusLabel[s.status]}</span></td>
+    <td class="num">x=${esc(s.x_text)} km</td>
+    <td class="num">${esc(s.center_utc)}</td></tr>`).join('');
+}
+
+function locDetailTable(res) {
+  const rows = (res.station_results || []).map(s => {
+    if (s.status === 'positive') {
+      const own = (s.own_intervals || []).map(i => i.bracket).join(' ') || '无';
+      return `<tr>
+        <td><strong>#${s.report_id}</strong> ${esc(s.code)}<br><span class="badge positive">阳性</span></td>
+        <td class="num">x=${esc(s.x_text)} km<br>${esc(s.center_utc)}</td>
+        <td class="num">q∈[${locFmt(s.q_lower_s, 3)}, ${locFmt(s.q_upper_s, 3)}] s<br>
+          a=${locFmt(s.inner_radius_km, 3)} km，b=${locFmt(s.outer_radius_km, 3)} km
+          ${s.geometry_impossible ? '<br><span style="color:var(--bad)">容差要求超出圆弦，单站无解</span>' : ''}</td>
+        <td class="num">${esc(own)}</td>
+      </tr>`;
+    }
+    const f = s.forbidden_open_interval;
+    return `<tr>
+      <td><strong>#${s.report_id}</strong> ${esc(s.code)}<br><span class="badge negative">阴性</span></td>
+      <td class="num">x=${esc(s.x_text)} km<br>${esc(s.center_utc)}</td>
+      <td class="num">原窗 ${esc(s.predicted_start_utc)}<br>~ ${esc(s.predicted_end_utc)}<br>
+        Q=${locFmt(s.q_min_s, 3)} s，ρ=${s.rho_km == null ? '—' : locFmt(s.rho_km, 3) + ' km'}</td>
+      <td class="num">${f ? '排除 ' + esc(f.bracket) : '不排除任何 c 位置'}</td>
+    </tr>`;
+  }).join('');
+  return `<details style="margin-top:14px" open>
+    <summary>各站约束明细与报告依据（${(res.station_results || []).length} 站，点击折叠）</summary>
+    <table class="mini-table">
+      <thead><tr><th>来源报告号/站</th><th>xᵢ / tᵢ</th><th>几何与容差推导</th><th>本站对 c 的约束</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></details>`;
+}
+
+function renderLocateResult(res) {
+  const box = document.getElementById('locResult');
+  const srcChips = (res.sources || []).map(s =>
+    `<span class="src-chip">#${s.report_id} ${esc(s.code)} · ${statusLabel[s.status] || s.status} · 原提交 #${s.submission_id}</span>`
+  ).join('');
+  let html = '';
+  if (res.feasible) {
+    html += `<div class="verdict ok">✔ 有解：影心横向坐标 c 的全部可行位置共
+      <strong>${res.interval_count}</strong> 个区间${res.singleton_count ? `，其中单点 <strong>${res.singleton_count}</strong> 个（已保留）` : ''}。
+      参数 R=${esc(String(res.params.radius_km))} km，v=${esc(String(res.params.speed_km_s))} km/s，τ=${esc(String(res.params.tolerance_s))} s。</div>`;
+    html += res.intervals.map(iv => `<div class="interval-card ${iv.kind === 'point' ? 'point' : ''}">
+      <div class="bracket">${esc(iv.bracket)}</div>
+      <div class="endpoint-note">${iv.kind === 'point'
+        ? '退化单点：该坐标满足全部站约束，按要求保留为单点。'
+        : `左端为<b>${iv.lo_open ? '开端（不含 ' + iv.lo_text + '）' : '闭端（含 ' + iv.lo_text + '）'}</b>；` +
+          `右端为<b>${iv.hi_open ? '开端（不含 ' + iv.hi_text + '）' : '闭端（含 ' + iv.hi_text + '）'}</b>（单位公里）。`}</div>
+    </div>`).join('');
+    html += locAxisSvg(res);
+  } else {
+    const c = res.conflict || {};
+    html += `<div class="verdict bad">✘ 无解：所选 ${(res.sources || []).length} 站的约束不存在公共的影心横向坐标。
+      下面给出两组足以复现冲突的站组，可直接回查报告。</div>`;
+    html += `<div class="conflict-box">
+      <strong>极小冲突站组（${c.core_size} 站；删去其中任一站即有解）</strong>
+      <table class="mini-table"><thead><tr><th>勾选序/报告</th><th>横向坐标</th><th>中心过横截面时刻</th></tr></thead>
+      <tbody>${conflictStationRows(c.core)}</tbody></table>
+      <div class="row" style="margin-top:8px">
+        <button type="button" onclick="useConflictCore()">用该冲突组填入表单并试算</button></div>
+    </div>`;
+    html += `<div class="conflict-box">
+      <strong>按勾选顺序算到首次无解时用过的站（前 ${c.prefix_size} 站）</strong>
+      <table class="mini-table"><thead><tr><th>勾选序/报告</th><th>横向坐标</th><th>中心过横截面时刻</th></tr></thead>
+      <tbody>${conflictStationRows(c.prefix)}</tbody></table>
+    </div>`;
+  }
+  html += `<div style="margin-top:12px"><strong class="muted" style="font-size:12px">
+    核算依据：同一时点的生效报告及各自原提交（结果附报告号）</strong><br>${srcChips}
+    <div class="muted" style="margin-top:6px">核算时间 ${esc(res.computed_at || '')}</div></div>`;
+  html += locDetailTable(res);
+  box.innerHTML = html;
+}
+
+function useConflictCore() {
+  const c = locLastResult && locLastResult.conflict;
+  if (!c || !c.core) { toast('没有可回填的冲突组', false); return; }
+  locOrder = c.core.map(s => s.report_id);
+  locInputs = {};
+  c.core.forEach(s => { locInputs[s.report_id] = { x: String(s.x_km), t: s.center_utc }; });
+  const p = locLastResult.params;
+  document.getElementById('locRadius').value = p.radius_km;
+  document.getElementById('locSpeed').value = p.speed_km_s;
+  document.getElementById('locTol').value = p.tolerance_s;
+  renderLocPicker();
+  renderLocRows();
+  toast('已填入极小冲突组，开始试算…');
+  runLocate(false);
+}
+
+async function loadLocRuns() {
+  const box = document.getElementById('locRuns');
+  try {
+    const data = await api('/api/localization/runs');
+    if (!data.runs.length) {
+      box.className = 'muted';
+      box.textContent = '尚无核算记录。点击「开始核算并留存」后会在此列出，供换发后回查。';
+      return;
+    }
+    box.className = '';
+    box.innerHTML = data.runs.map(r => {
+      const res = r.result || {};
+      const verdict = res.feasible
+        ? `<span class="badge positive">有解 ${res.interval_count || 0} 段</span>`
+        : `<span class="badge draft">无解·冲突</span>`;
+      const stale = r.stale
+        ? `<span class="badge draft">结果过期</span>`
+        : `<span class="badge negative">来源生效</span>`;
+      return `<div class="run-item ${r.id === locCurrentRunId ? 'active' : ''}" data-id="${r.id}" onclick="openLocRun(${r.id})">
+        <div class="row" style="justify-content:space-between; gap:6px">
+          <strong>核算 #${r.id}</strong><span class="row" style="gap:4px">${verdict}${stale}</span></div>
+        <div class="muted" style="margin-top:2px">${esc(r.created_at)} · ${r.source_report_ids.length} 份来源报告 #${r.source_report_ids.join('、#')}</div>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    box.className = 'muted';
+    box.innerHTML = `历史记录加载失败：${esc(e.message)}`;
+  }
+}
+
+async function openLocRun(id) {
+  try {
+    const d = await api('/api/localization/runs/' + id);
+    locCurrentRunId = id;
+    locReviewDetail = d;
+    renderLocReviewBanner(d);
+    renderLocateResult(d.run.result);
+    loadLocRuns();
+  } catch (e) { toast('回查失败：' + e.message, false); }
+}
+
+function renderLocReviewBanner(d) {
+  const b = document.getElementById('locReviewBanner');
+  const f = d.freshness || { stale: false, sources: [] };
+  if (f.stale) {
+    const lines = f.sources.map(s => {
+      const state = !s.exists ? '报告已不存在' : `当前状态 ${s.report_state}`;
+      const cur = s.current_active_report_id
+        ? `本站当前生效：<b>#${s.current_active_report_id}</b>（${statusLabel[s.current_active_status] || s.current_active_status || '?'}）`
+        : '本站当前无生效报告（可能只剩待核/草稿）';
+      return `<div style="margin:4px 0;font-size:12px">• 历史来源 <b>#${s.report_id}</b>${s.station_code ? `（${esc(s.station_code)}）` : ''}：${state}；${cur}</div>`;
+    }).join('');
+    b.innerHTML = `<div class="verdict stale">⚠ 结果过期：回查时点发现来源报告已停用/缺失（回查时间 ${esc(f.checked_at)}）。
+        以下为核算 #${d.run.id} 当时的结果快照，不能再视为当前结论。</div>
+      <div class="conflict-box" style="border-color:var(--warn);background:rgba(240,169,60,.07)">
+        ${lines}
+        <div class="row" style="margin-top:8px; flex-wrap:wrap">
+          <button type="button" onclick="recheckCurrentRun()">按当前生效报告重新核算（新建记录）</button>
+          <button type="button" class="secondary" onclick="replayCurrentRun()">按原输入原样重算</button>
+        </div>
+      </div>`;
+  } else {
+    b.innerHTML = `<div class="verdict ok">回查通过：核算 #${d.run.id} 的全部来源报告
+        （${d.run.source_report_ids.map(id => '#' + id).join('、')}）在 ${esc(f.checked_at)} 仍为生效状态。
+        <span style="margin-left:10px"><button type="button" class="secondary" style="padding:4px 10px" onclick="replayCurrentRun()">按原输入重新核算</button></span></div>`;
+  }
+}
+
+function replayCurrentRun() {
+  if (!locReviewDetail) return;
+  applyRequestBody(locReviewDetail.run.request);
+  runLocate(true);
+}
+
+function recheckCurrentRun() {
+  if (!locReviewDetail) return;
+  const d = locReviewDetail;
+  const body = JSON.parse(JSON.stringify(d.run.request));
+  body.stations = (body.stations || []).map((e, i) => {
+    const src = (d.freshness.sources || [])[i] || {};
+    return { ...e, report_id: src.current_active_report_id };
+  });
+  if (body.stations.some(e => !e.report_id)) {
+    toast('有来源站当前没有生效报告（可能为待核/草稿），请在上方手动重新勾选', false);
+    return;
+  }
+  applyRequestBody(body);
+  runLocate(true);
 }
 
 loadStations().catch(e => toast('加载失败：' + e.message, false));

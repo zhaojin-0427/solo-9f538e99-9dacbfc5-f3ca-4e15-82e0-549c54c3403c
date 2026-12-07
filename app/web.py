@@ -12,6 +12,7 @@ import sqlite3
 from dataclasses import dataclass, field
 
 from . import db
+from . import localize
 from .judge import judge_station
 
 
@@ -197,6 +198,58 @@ def issue_draft(ctx: Context, report_id: int):
     return 200, {"report": db.report_to_dict(updated)}
 
 
+# ---------------------------------------------------------------- 影心横向定位
+
+def localization_evaluate(ctx: Context):
+    """试算：只核算不留存。"""
+    body = _require_dict(ctx.body, "核算请求体")
+    try:
+        result = localize.evaluate(ctx.conn, body)
+    except localize.LocalizeError as exc:
+        raise HttpError(exc.status, exc.message) from exc
+    return 200, result
+
+
+def localization_create_run(ctx: Context):
+    """核算并把请求/结果/来源报告号留存为一条回查记录。"""
+    body = _require_dict(ctx.body, "核算请求体")
+    try:
+        result = localize.evaluate(ctx.conn, body)
+        source_ids = [
+            int(item["report_id"])
+            for item in body.get("stations", [])
+            if isinstance(item, dict) and item.get("report_id") is not None
+        ]
+        run_id = db.insert_localization_run(ctx.conn, body, result, source_ids)
+        ctx.conn.commit()
+    except localize.LocalizeError as exc:
+        ctx.conn.rollback()
+        raise HttpError(exc.status, exc.message) from exc
+    except Exception:
+        ctx.conn.rollback()
+        raise
+    return 201, {"run_id": run_id, "result": result}
+
+
+def localization_list_runs(ctx: Context):
+    runs = []
+    for row in db.list_localization_runs(ctx.conn):
+        data = db.localization_run_to_dict(row)
+        freshness = localize.freshness(ctx.conn, data["source_report_ids"])
+        data["stale"] = freshness["stale"]
+        runs.append(data)
+    return 200, {"runs": runs}
+
+
+def localization_run_detail(ctx: Context, run_id: int):
+    row = db.get_localization_run(ctx.conn, run_id)
+    if row is None:
+        raise HttpError(404, f"核算记录 {run_id} 不存在")
+    data = db.localization_run_to_dict(row)
+    freshness = localize.freshness(ctx.conn, data["source_report_ids"])
+    return 200, {"run": data, "freshness": freshness}
+
+
 # ---------------------------------------------------------------- 路由表
 
 # (method, path 模板, handler, 参数名列表)
@@ -210,6 +263,10 @@ ROUTES = [
     ("GET", "/api/reports", list_reports, []),
     ("GET", "/api/reports/<report_id>", report_detail, ["report_id"]),
     ("POST", "/api/reports/<report_id>/issue", issue_draft, ["report_id"]),
+    ("POST", "/api/localization/evaluate", localization_evaluate, []),
+    ("POST", "/api/localization/runs", localization_create_run, []),
+    ("GET", "/api/localization/runs", localization_list_runs, []),
+    ("GET", "/api/localization/runs/<run_id>", localization_run_detail, ["run_id"]),
 ]
 
 
@@ -226,7 +283,7 @@ def _match(method: str, path: str):
         for tp, pp in zip(t_parts, p_parts):
             if tp.startswith("<") and tp.endswith(">"):
                 name = tp[1:-1]
-                if name in ("station_id", "report_id"):
+                if name in ("station_id", "report_id", "run_id"):
                     try:
                         params[name] = int(pp)
                     except ValueError:
